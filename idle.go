@@ -5,13 +5,12 @@
 //
 //   - macOS: CoreGraphics via purego, falling back to parsing ioreg.
 //   - Windows: GetLastInputInfo.
-//   - Linux: the X11 MIT-SCREEN-SAVER extension, GNOME's Mutter IdleMonitor
-//     and systemd-logind's IdleSinceHint, whichever works for the current
-//     session.
+//   - Linux: the X11 MIT-SCREEN-SAVER extension or GNOME's Mutter IdleMonitor
+//     over D-Bus. On detected Wayland sessions, only Mutter is used.
 //
-// Idle time is a property of an interactive desktop session. Processes that
-// are not part of one (SSH sessions, system services, containers, headless
-// servers) get an error wrapping [ErrUnsupported], never a made-up zero.
+// Idle time depends on access to the host's input state. On macOS the ioreg
+// fallback can report it even over SSH. Use errors.Is(err, [ErrUnsupported])
+// to check whether idle time is unavailable in the current environment.
 package idle
 
 import (

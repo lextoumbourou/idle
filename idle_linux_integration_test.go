@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -23,7 +24,7 @@ func TestX11(t *testing.T) {
 		}
 	}
 	const display = ":97"
-	xvfb := exec.Command("Xvfb", display, "-screen", "0", "64x64x24", "-nolisten", "tcp")
+	xvfb := exec.Command("Xvfb", display, "-screen", "0", "64x64x24", "-nolisten", "tcp", "-noreset")
 	if err := xvfb.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -53,6 +54,26 @@ func TestX11(t *testing.T) {
 	}
 	if d, err = Get(); err != nil || d > 500*time.Millisecond {
 		t.Fatalf("right after input: got %v, %v", d, err)
+	}
+
+	if err := xvfb.Process.Signal(syscall.SIGSTOP); err != nil {
+		t.Fatal(err)
+	}
+	for _, phase := range []string{"cached query", "new connection"} {
+		deadline, stop := context.WithTimeout(t.Context(), 100*time.Millisecond)
+		_, err := getX11(deadline)
+		stop()
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("%s: expected deadline exceeded, got %v", phase, err)
+		}
+	}
+	if err := xvfb.Process.Signal(syscall.SIGCONT); err != nil {
+		t.Fatal(err)
+	}
+	recovery, finish := context.WithTimeout(t.Context(), 5*time.Second)
+	defer finish()
+	if _, err := getX11(recovery); err != nil {
+		t.Fatalf("query after cancellation: %v", err)
 	}
 
 	// Server dies: expect an error, not a hang or a stale value.
